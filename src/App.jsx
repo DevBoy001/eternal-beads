@@ -600,6 +600,327 @@ function Contact() {
   );
 }
 
+/* ─── Admin ─────────────────────────────────────────────── */
+function Admin() {
+  const [key, setKey] = useState(() => { try { return sessionStorage.getItem('eb-admin-key') || ''; } catch { return ''; } });
+  const [authed, setAuthed] = useState(false);
+  const [loginForm, setLoginForm] = useState({ email: '', password: '' });
+  const [loginError, setLoginError] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [tab, setTab] = useState('products');
+
+  /* Products state */
+  const [products, setProducts] = useState([]);
+  const [pLoading, setPLoading] = useState(false);
+  const [pError, setPError] = useState('');
+
+  /* Orders state */
+  const [orders, setOrders] = useState([]);
+  const [oLoading, setOLoading] = useState(false);
+  const [oError, setOError] = useState('');
+
+  /* Product form */
+  const emptyForm = { name: '', category: '', price: '', note: '', tag: '', inStock: 'true', featured: 'false' };
+  const [form, setForm] = useState(emptyForm);
+  const [imageFile, setImageFile] = useState(null);
+  const [editId, setEditId] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [formSuccess, setFormSuccess] = useState('');
+
+  const headers = { 'X-Admin-Key': key };
+
+  const login = async e => {
+    e.preventDefault();
+    setLoginError(''); setLoginLoading(true);
+    try {
+      const res = await fetch(`${API}/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: loginForm.email, password: loginForm.password }),
+      });
+      const data = await res.json();
+      if (data.success && data.key) {
+        try { sessionStorage.setItem('eb-admin-key', data.key); } catch {}
+        setKey(data.key);
+        setAuthed(true);
+      } else {
+        setLoginError(data.message || 'Invalid email or password');
+      }
+    } catch {
+      setLoginError('Network error. Please try again.');
+    }
+    setLoginLoading(false);
+  };
+
+  /* Load products */
+  const loadProducts = useCallback(() => {
+    setPLoading(true); setPError('');
+    fetch(`${API}/admin/products`, { headers })
+      .then(r => r.json())
+      .then(d => { if (d.success) setProducts(d.products); else setPError(d.message || 'Failed to load'); })
+      .catch(() => setPError('Network error'))
+      .finally(() => setPLoading(false));
+  }, [key]);
+
+  /* Load orders */
+  const loadOrders = useCallback(() => {
+    setOLoading(true); setOError('');
+    fetch(`${API}/admin/orders`, { headers })
+      .then(r => r.json())
+      .then(d => { if (d.success) setOrders(d.orders); else setOError(d.message || 'Failed to load'); })
+      .catch(() => setOError('Network error'))
+      .finally(() => setOLoading(false));
+  }, [key]);
+
+  useEffect(() => {
+    if (!authed && key) {
+      /* Try auto-auth with stored key */
+      fetch(`${API}/admin/products`, { headers })
+        .then(r => { if (r.ok) { setAuthed(true); } })
+        .catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => { if (authed && tab === 'products') loadProducts(); }, [authed, tab]);
+  useEffect(() => { if (authed && tab === 'orders') loadOrders(); }, [authed, tab]);
+
+  const updateForm = e => setForm(f => ({ ...f, [e.target.name]: e.target.value }));
+
+  const startEdit = p => {
+    setEditId(p.id || p._id);
+    setForm({
+      name: p.name, category: p.category, price: String(p.price),
+      note: p.note || '', tag: p.tag || '',
+      inStock: p.in_stock ? 'true' : 'false',
+      featured: p.featured ? 'true' : 'false',
+    });
+    setImageFile(null); setFormError(''); setFormSuccess('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const cancelEdit = () => { setEditId(null); setForm(emptyForm); setImageFile(null); setFormError(''); setFormSuccess(''); };
+
+  const submitProduct = async e => {
+    e.preventDefault();
+    setFormError(''); setFormSuccess(''); setSaving(true);
+    try {
+      let res, data;
+      if (editId) {
+        /* Update text fields */
+        res = await fetch(`${API}/admin/products/${editId}`, {
+          method: 'PUT',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...form, inStock: form.inStock === 'true', featured: form.featured === 'true' }),
+        });
+        data = await res.json();
+        if (!data.success) { setFormError(data.message || 'Update failed'); setSaving(false); return; }
+
+        /* Replace image if a new one was chosen */
+        if (imageFile) {
+          const fd = new FormData(); fd.append('image', imageFile);
+          const ir = await fetch(`${API}/admin/products/${editId}/image`, { method: 'PUT', headers, body: fd });
+          const id = await ir.json();
+          if (!id.success) { setFormError(id.message || 'Image update failed'); setSaving(false); return; }
+        }
+        setFormSuccess('Product updated.');
+      } else {
+        if (!imageFile) { setFormError('Image is required for a new product.'); setSaving(false); return; }
+        const fd = new FormData();
+        Object.entries(form).forEach(([k, v]) => fd.append(k, v));
+        fd.append('image', imageFile);
+        res = await fetch(`${API}/admin/products`, { method: 'POST', headers, body: fd });
+        data = await res.json();
+        if (!data.success) { setFormError(data.message || 'Create failed'); setSaving(false); return; }
+        setFormSuccess('Product created.');
+        cancelEdit();
+      }
+      loadProducts();
+    } catch { setFormError('Network error'); }
+    setSaving(false);
+  };
+
+  const deleteProduct = async id => {
+    if (!window.confirm('Delete this product? This cannot be undone.')) return;
+    const r = await fetch(`${API}/admin/products/${id}`, { method: 'DELETE', headers });
+    const d = await r.json();
+    if (d.success) loadProducts(); else alert(d.message || 'Delete failed');
+  };
+
+  const toggleStock = async (id, current) => {
+    const r = await fetch(`${API}/admin/products/${id}/stock`, {
+      method: 'PATCH',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inStock: !current }),
+    });
+    const d = await r.json();
+    if (d.success) loadProducts(); else alert(d.message || 'Stock toggle failed');
+  };
+
+  if (!authed) {
+    return (
+      <main className="page-wrap empty-state" style={{ maxWidth: 400, margin: '4rem auto' }}>
+        <h1>Admin</h1>
+        <form onSubmit={login} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1.5rem' }}>
+          {loginError && <p style={{ color: '#c0392b', margin: 0 }}>{loginError}</p>}
+          <label>Email address
+            <input type="email" value={loginForm.email} onChange={e => setLoginForm(f => ({ ...f, email: e.target.value }))} placeholder="admin@example.com" required autoFocus />
+          </label>
+          <label>Password
+            <input type="password" value={loginForm.password} onChange={e => setLoginForm(f => ({ ...f, password: e.target.value }))} placeholder="••••••••" required />
+          </label>
+          <button className="button button-dark" type="submit" disabled={loginLoading}>{loginLoading ? 'Signing in…' : 'Sign in ↗'}</button>
+        </form>
+      </main>
+    );
+  }
+
+  return (
+    <main className="page-wrap" style={{ paddingTop: '2rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
+        <h1 style={{ margin: 0 }}>Admin</h1>
+        <button className="button" style={{ fontSize: '0.8rem' }} onClick={() => { try { sessionStorage.removeItem('eb-admin-key'); } catch {} setAuthed(false); setKey(''); setLoginForm({ email: '', password: '' }); setLoginError(''); }}>Sign out</button>
+      </div>
+
+      {/* Tabs */}
+      <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', borderBottom: '1px solid #e0e0e0' }}>
+        {['products', 'orders'].map(t => (
+          <button key={t} onClick={() => setTab(t)} style={{ background: 'none', border: 'none', borderBottom: tab === t ? '2px solid #1a1a1a' : '2px solid transparent', padding: '0.5rem 0.75rem', cursor: 'pointer', fontWeight: tab === t ? 700 : 400, textTransform: 'capitalize', fontSize: '0.95rem' }}>{t}</button>
+        ))}
+      </div>
+
+      {/* ── Products tab ── */}
+      {tab === 'products' && (
+        <div>
+          {/* Product form */}
+          <section style={{ background: '#fafafa', border: '1px solid #e8e8e8', borderRadius: 8, padding: '1.5rem', marginBottom: '2.5rem' }}>
+            <h2 style={{ marginTop: 0 }}>{editId ? 'Edit product' : 'Add product'}</h2>
+            {formError && <p style={{ color: '#c0392b', marginBottom: '1rem' }}>{formError}</p>}
+            {formSuccess && <p style={{ color: '#27ae60', marginBottom: '1rem' }}>{formSuccess}</p>}
+            <form onSubmit={submitProduct} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Name *
+                <input name="name" value={form.name} onChange={updateForm} required />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Category *
+                <select name="category" value={form.category} onChange={updateForm} required>
+                  <option value="">— choose —</option>
+                  {['Bracelets','Necklaces','Accessories'].map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Price (NGN) *
+                <input name="price" type="number" min="0" step="1" value={form.price} onChange={updateForm} required />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Tag
+                <input name="tag" value={form.tag} onChange={updateForm} placeholder="e.g. New, Bestseller" />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}>Note / description
+                <textarea name="note" value={form.note} onChange={updateForm} rows={2} />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>In stock
+                <select name="inStock" value={form.inStock} onChange={updateForm}>
+                  <option value="true">Yes</option>
+                  <option value="false">No</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Featured
+                <select name="featured" value={form.featured} onChange={updateForm}>
+                  <option value="false">No</option>
+                  <option value="true">Yes</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}>
+                {editId ? 'Replace image (optional)' : 'Image *'}
+                <input type="file" accept="image/*" onChange={e => setImageFile(e.target.files[0] || null)} />
+              </label>
+              <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '0.75rem' }}>
+                <button className="button button-dark" type="submit" disabled={saving}>{saving ? 'Saving…' : editId ? 'Save changes' : 'Add product'}</button>
+                {editId && <button className="button" type="button" onClick={cancelEdit}>Cancel</button>}
+              </div>
+            </form>
+          </section>
+
+          {/* Products list */}
+          {pLoading ? <p>Loading products…</p> : pError ? <p style={{ color: '#c0392b' }}>{pError}</p> : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
+                <thead>
+                  <tr style={{ borderBottom: '2px solid #e0e0e0', textAlign: 'left' }}>
+                    {['Image','Name','Category','Price','Stock','Featured','Tag','Actions'].map(h => (
+                      <th key={h} style={{ padding: '0.5rem 0.75rem', whiteSpace: 'nowrap' }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {products.map(p => (
+                    <tr key={p.id || p._id} style={{ borderBottom: '1px solid #f0f0f0' }}>
+                      <td style={{ padding: '0.5rem 0.75rem' }}><img src={p.image} alt={p.name} style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 4 }} /></td>
+                      <td style={{ padding: '0.5rem 0.75rem', fontWeight: 600 }}>{p.name}</td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>{p.category}</td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>₦{Number(p.price).toLocaleString()}</td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>
+                        <button onClick={() => toggleStock(p.id || p._id, p.in_stock)} style={{ background: p.in_stock ? '#e8f5e9' : '#fce4e4', border: 'none', borderRadius: 4, padding: '0.2rem 0.6rem', cursor: 'pointer', fontWeight: 600, color: p.in_stock ? '#2e7d32' : '#c0392b' }}>
+                          {p.in_stock ? 'In stock' : 'Out'}
+                        </button>
+                      </td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>{p.featured ? '★' : '—'}</td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>{p.tag || '—'}</td>
+                      <td style={{ padding: '0.5rem 0.75rem', display: 'flex', gap: '0.5rem' }}>
+                        <button className="button" style={{ fontSize: '0.8rem', padding: '0.3rem 0.7rem' }} onClick={() => startEdit(p)}>Edit</button>
+                        <button style={{ background: '#fce4e4', border: 'none', borderRadius: 4, padding: '0.3rem 0.7rem', cursor: 'pointer', color: '#c0392b', fontWeight: 600, fontSize: '0.8rem' }} onClick={() => deleteProduct(p.id || p._id)}>Delete</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!products.length && <p style={{ textAlign: 'center', color: '#888', padding: '2rem' }}>No products yet.</p>}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Orders tab ── */}
+      {tab === 'orders' && (
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }}>
+            <button className="button" onClick={loadOrders}>Refresh</button>
+          </div>
+          {oLoading ? <p>Loading orders…</p> : oError ? <p style={{ color: '#c0392b' }}>{oError}</p> : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
+                <thead>
+                  <tr style={{ borderBottom: '2px solid #e0e0e0', textAlign: 'left' }}>
+                    {['ID','Customer','Email','Amount','Status','Method','Date'].map(h => (
+                      <th key={h} style={{ padding: '0.5rem 0.75rem', whiteSpace: 'nowrap' }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map(o => (
+                    <tr key={o.id} style={{ borderBottom: '1px solid #f0f0f0' }}>
+                      <td style={{ padding: '0.5rem 0.75rem', fontFamily: 'monospace', fontSize: '0.8rem' }}>{String(o.id).slice(0, 8)}</td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>{o.customer_name || '—'}</td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>{o.customer_email || '—'}</td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>₦{Number(o.amount || o.total_amount || 0).toLocaleString()}</td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>
+                        <span style={{ background: o.payment_status === 'paid' ? '#e8f5e9' : '#fff8e1', borderRadius: 4, padding: '0.2rem 0.6rem', fontWeight: 600, color: o.payment_status === 'paid' ? '#2e7d32' : '#f39c12' }}>
+                          {o.payment_status || 'pending'}
+                        </span>
+                      </td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>{o.payment_method || '—'}</td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>{o.created_at ? new Date(o.created_at).toLocaleDateString() : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!orders.length && <p style={{ textAlign: 'center', color: '#888', padding: '2rem' }}>No orders yet.</p>}
+            </div>
+          )}
+        </div>
+      )}
+    </main>
+  );
+}
+
 /* ─── App Root ──────────────────────────────────────────── */
 export default function App() {
   const [cart, setCart] = useState([]);
@@ -643,6 +964,7 @@ export default function App() {
       <Route path="/payment/failed" element={<PaymentFailed />} />
       <Route path="/story" element={<Story />} />
       <Route path="/contact" element={<Contact />} />
+      <Route path="/admin" element={<Admin />} />
       <Route path="*" element={<main className="empty-state page-wrap"><h1>Page not found</h1><Link className="button button-dark" to="/">Back home</Link></main>} />
     </Routes>
     <Footer />

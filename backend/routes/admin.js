@@ -1,6 +1,9 @@
 /**
  * Admin routes — /api/admin  (all require X-Admin-Key header)
  *
+ * Auth:
+ *   POST   /api/admin/login                 — exchange email+password for the admin key
+ *
  * Products:
  *   GET    /api/admin/products              — list all (incl. out-of-stock)
  *   POST   /api/admin/products              — create (multipart/form-data with 'image')
@@ -17,6 +20,19 @@ const router = require('express').Router();
 const pool = require('../config/db');
 const adminAuth = require('../middleware/adminAuth');
 const { cloudinary, upload } = require('../config/cloudinary');
+
+/* ─── LOGIN (no auth required) ─────────────────────────── */
+router.post('/login', (req, res) => {
+  const { email, password } = req.body || {};
+  if (
+    !email || !password ||
+    email !== process.env.ADMIN_EMAIL ||
+    password !== process.env.ADMIN_PASSWORD
+  ) {
+    return res.status(401).json({ success: false, message: 'Invalid email or password' });
+  }
+  res.json({ success: true, key: process.env.ADMIN_SECRET_KEY });
+});
 
 router.use(adminAuth);
 

@@ -604,7 +604,9 @@ function Contact() {
 function Admin() {
   const [key, setKey] = useState(() => { try { return sessionStorage.getItem('eb-admin-key') || ''; } catch { return ''; } });
   const [authed, setAuthed] = useState(false);
-  const [keyInput, setKeyInput] = useState('');
+  const [loginForm, setLoginForm] = useState({ email: '', password: '' });
+  const [loginError, setLoginError] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
   const [tab, setTab] = useState('products');
 
   /* Products state */
@@ -628,12 +630,27 @@ function Admin() {
 
   const headers = { 'X-Admin-Key': key };
 
-  const login = e => {
+  const login = async e => {
     e.preventDefault();
-    if (!keyInput.trim()) return;
-    try { sessionStorage.setItem('eb-admin-key', keyInput.trim()); } catch {}
-    setKey(keyInput.trim());
-    setAuthed(true);
+    setLoginError(''); setLoginLoading(true);
+    try {
+      const res = await fetch(`${API}/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: loginForm.email, password: loginForm.password }),
+      });
+      const data = await res.json();
+      if (data.success && data.key) {
+        try { sessionStorage.setItem('eb-admin-key', data.key); } catch {}
+        setKey(data.key);
+        setAuthed(true);
+      } else {
+        setLoginError(data.message || 'Invalid email or password');
+      }
+    } catch {
+      setLoginError('Network error. Please try again.');
+    }
+    setLoginLoading(false);
   };
 
   /* Load products */
@@ -745,10 +762,14 @@ function Admin() {
       <main className="page-wrap empty-state" style={{ maxWidth: 400, margin: '4rem auto' }}>
         <h1>Admin</h1>
         <form onSubmit={login} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1.5rem' }}>
-          <label>Admin key
-            <input type="password" value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder="Enter admin secret key" required autoFocus />
+          {loginError && <p style={{ color: '#c0392b', margin: 0 }}>{loginError}</p>}
+          <label>Email address
+            <input type="email" value={loginForm.email} onChange={e => setLoginForm(f => ({ ...f, email: e.target.value }))} placeholder="admin@example.com" required autoFocus />
           </label>
-          <button className="button button-dark" type="submit">Sign in ↗</button>
+          <label>Password
+            <input type="password" value={loginForm.password} onChange={e => setLoginForm(f => ({ ...f, password: e.target.value }))} placeholder="••••••••" required />
+          </label>
+          <button className="button button-dark" type="submit" disabled={loginLoading}>{loginLoading ? 'Signing in…' : 'Sign in ↗'}</button>
         </form>
       </main>
     );
@@ -758,7 +779,7 @@ function Admin() {
     <main className="page-wrap" style={{ paddingTop: '2rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
         <h1 style={{ margin: 0 }}>Admin</h1>
-        <button className="button" style={{ fontSize: '0.8rem' }} onClick={() => { try { sessionStorage.removeItem('eb-admin-key'); } catch {} setAuthed(false); setKey(''); }}>Sign out</button>
+        <button className="button" style={{ fontSize: '0.8rem' }} onClick={() => { try { sessionStorage.removeItem('eb-admin-key'); } catch {} setAuthed(false); setKey(''); setLoginForm({ email: '', password: '' }); setLoginError(''); }}>Sign out</button>
       </div>
 
       {/* Tabs */}

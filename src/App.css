@@ -128,3 +128,5 @@ header,
 .admin-table tbody tr:hover{background:#fdfaf5}
 .admin-table .button{min-height:32px}
 @media(max-width:640px){.admin-heading{align-items:flex-start;flex-direction:column}.admin-signout{align-self:flex-end}.admin-product-form{grid-template-columns:1fr}.admin-product-form label[style*="1 / -1"],.admin-product-form>div[style*="1 / -1"]{grid-column:1}.admin-login-shell{min-height:calc(100vh - 30px)}}
+.admin-upload-progress{grid-column:1/-1;display:grid;gap:7px;color:#715e51;font-size:11px}.admin-upload-progress progress{width:100%;height:8px;accent-color:#6b3e46}.admin-upload-progress small{color:var(--muted);font-size:10px}
+@media(max-width:640px){.admin-upload-progress{grid-column:1}}

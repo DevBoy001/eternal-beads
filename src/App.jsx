@@ -22,6 +22,47 @@ const formatMoney = (amount, currency, rates) => {
 /* ─── API helper ────────────────────────────────────────── */
 const API = import.meta.env.VITE_API_URL || '/api';
 
+async function optimizeProductImage(file) {
+  if (!file || file.size < 700 * 1024 || !file.type.startsWith('image/')) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const compressed = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    return compressed && compressed.size < file.size
+      ? new File([compressed], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' })
+      : file;
+  } catch {
+    return file;
+  }
+}
+
+function uploadAdminProduct(url, formData, headers, onProgress) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', url);
+    Object.entries(headers).forEach(([name, value]) => request.setRequestHeader(name, value));
+    request.upload.onprogress = event => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+    };
+    request.onerror = () => reject(new Error('Network error while uploading the image.'));
+    request.onload = () => {
+      let data = {};
+      try { data = JSON.parse(request.responseText); } catch {}
+      if (request.status === 401) return reject(new Error('Your admin session expired. Please sign in again.'));
+      if (request.status < 200 || request.status >= 300 || !data.success) {
+        return reject(new Error(data.message || 'Product upload failed.'));
+      }
+      resolve(data);
+    };
+    request.send(formData);
+  });
+}
+
 /* ─── Header ────────────────────────────────────────────── */
 function Header({ count, currency, setCurrency }) {
   const [open, setOpen] = useState(false);
@@ -625,6 +666,8 @@ function Admin() {
   const [imageFile, setImageFile] = useState(null);
   const [editId, setEditId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [saveProgress, setSaveProgress] = useState(0);
+  const [saveStage, setSaveStage] = useState('');
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
 
@@ -715,7 +758,7 @@ function Admin() {
 
   const submitProduct = async e => {
     e.preventDefault();
-    setFormError(''); setFormSuccess(''); setSaving(true);
+    setFormError(''); setFormSuccess(''); setSaving(true); setSaveProgress(0);
     try {
       let res, data;
       if (editId) {
@@ -738,18 +781,25 @@ function Admin() {
         setFormSuccess('Product updated.');
       } else {
         if (!imageFile) { setFormError('Image is required for a new product.'); setSaving(false); return; }
+        setSaveStage('Preparing image…');
+        const optimizedImage = await optimizeProductImage(imageFile);
         const fd = new FormData();
         Object.entries(form).forEach(([k, v]) => fd.append(k, v));
-        fd.append('image', imageFile);
-        res = await fetch(`${API}/admin/products`, { method: 'POST', headers, body: fd });
-        data = await res.json();
-        if (!data.success) { setFormError(data.message || 'Create failed'); setSaving(false); return; }
+        fd.append('image', optimizedImage);
+        setSaveStage('Uploading image…');
+        data = await uploadAdminProduct(`${API}/admin/products`, fd, headers, progress => {
+          setSaveProgress(progress);
+          if (progress === 100) setSaveStage('Finishing image upload…');
+        });
         setFormSuccess('Product created.');
         cancelEdit();
+        setFormSuccess('Product created.');
       }
       loadProducts();
-    } catch { setFormError('Network error'); }
+    } catch (error) { setFormError(error.message || 'Network error'); }
     setSaving(false);
+    setSaveStage('');
+    setSaveProgress(0);
   };
 
   const deleteProduct = async id => {
@@ -849,9 +899,10 @@ function Admin() {
                 <input type="file" accept="image/*" onChange={e => setImageFile(e.target.files[0] || null)} />
               </label>
               <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '0.75rem' }}>
-                <button className="button button-dark" type="submit" disabled={saving}>{saving ? 'Saving…' : editId ? 'Save changes' : 'Add product'}</button>
+                <button className="button button-dark" type="submit" disabled={saving}>{saving ? (saveStage || 'Saving…') : editId ? 'Save changes' : 'Add product'}</button>
                 {editId && <button className="button" type="button" onClick={cancelEdit}>Cancel</button>}
               </div>
+              {saving && !editId && <div className="admin-upload-progress" role="status"><span>{saveStage || 'Saving product…'}</span><progress value={saveProgress} max="100" /><small>{saveProgress}% uploaded · large images are optimized before upload</small></div>}
             </form>
           </section>
 

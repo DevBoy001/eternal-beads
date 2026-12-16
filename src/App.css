@@ -90,3 +90,41 @@ header,
   .currency-picker select{max-width:95px;padding:7px 4px;font-size:9px}
   .bag-link{gap:5px;font-size:10px}
 }
+
+/* Admin workspace */
+.admin-login-shell{min-height:calc(100vh - 60px);display:grid;place-items:center;padding:48px 20px;background:radial-gradient(ellipse at 50% 0%,#f1e7dc 0,transparent 55%),var(--cream)}
+.admin-login-card{width:min(100%,460px);background:#fffdf9;border:1px solid var(--line);padding:clamp(28px,6vw,52px);box-shadow:0 22px 70px #39251b0d}
+.admin-login-card h1,.admin-heading h1{font-family:var(--serif);font-weight:500;letter-spacing:-.04em;color:var(--ink)}
+.admin-login-card h1{font-size:42px;margin:0 0 9px}
+.admin-login-subtitle{font-size:13px;color:var(--muted);margin:0 0 28px}
+.admin-login-form{display:grid;gap:17px}
+.admin-login-form label,.admin-product-form label{display:flex;flex-direction:column;gap:8px;font-size:11px;color:#5f5046}
+.admin-login-form input,.admin-product-form input,.admin-product-form select,.admin-product-form textarea{width:100%;min-height:42px;padding:10px 12px;border:1px solid #dfd3c8;background:#fffdfa;color:var(--ink);outline:none}
+.admin-login-form input:focus,.admin-product-form input:focus,.admin-product-form select:focus,.admin-product-form textarea:focus{border-color:#a98775;box-shadow:0 0 0 3px #a987751a}
+.admin-login-form .button{width:100%;margin-top:5px}
+.admin-error{margin:0;color:#a63737;background:#fbefed;padding:11px 13px;font-size:12px}
+.admin-shell{max-width:1320px;min-height:100vh;margin:0 auto;padding:clamp(25px,5vw,62px) clamp(18px,4vw,56px) 80px}
+.admin-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding-bottom:30px;border-bottom:1px solid var(--line)}
+.admin-heading .eyebrow{margin-bottom:10px}
+.admin-heading h1{font-size:clamp(35px,5vw,54px);margin:0 0 8px}
+.admin-heading p:not(.eyebrow){color:var(--muted);font-size:13px;margin:0}
+.admin-signout{border:1px solid #d8c9bc;background:transparent;color:#674b42;padding:11px 17px;font-size:11px;white-space:nowrap}
+.admin-signout:hover{background:#f2eae0}
+.admin-tabs{display:flex;gap:8px;margin:22px 0 25px;border-bottom:1px solid var(--line)}
+.admin-tab{border:0;border-bottom:2px solid transparent;background:none;padding:12px 18px;color:#817267;font-size:12px;text-transform:capitalize}
+.admin-tab.active{border-color:#4b2a31;color:#4b2a31;font-weight:700}
+.admin-form-card{background:#fffdf9;border:1px solid var(--line);padding:clamp(20px,3vw,32px);margin-bottom:32px}
+.admin-form-card h2{font-family:var(--serif);font-weight:500;font-size:27px;margin:0 0 22px}
+.admin-product-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px}
+.admin-product-form label[style*="1 / -1"]{grid-column:1/-1}
+.admin-product-form textarea{resize:vertical}
+.admin-product-form input[type="file"]{padding:8px}
+.admin-product-form>div[style*="1 / -1"]{grid-column:1/-1;align-items:center}
+.admin-table-wrap{width:100%;overflow-x:auto;background:#fffdf9;border:1px solid var(--line)}
+.admin-table{width:100%;min-width:760px;border-collapse:collapse;text-align:left;font-size:12px}
+.admin-table th{background:#f3ece2;color:#715e51;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+.admin-table th,.admin-table td{padding:12px 13px;border-bottom:1px solid #eee6dd;white-space:nowrap}
+.admin-table tbody tr:last-child td{border-bottom:0}
+.admin-table tbody tr:hover{background:#fdfaf5}
+.admin-table .button{min-height:32px}
+@media(max-width:640px){.admin-heading{align-items:flex-start;flex-direction:column}.admin-signout{align-self:flex-end}.admin-product-form{grid-template-columns:1fr}.admin-product-form label[style*="1 / -1"],.admin-product-form>div[style*="1 / -1"]{grid-column:1}.admin-login-shell{min-height:calc(100vh - 30px)}}

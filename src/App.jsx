@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Link, NavLink, Route, Routes, useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, NavLink, Route, Routes, useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import './App.css';
 
 /* ─── Currency helpers ──────────────────────────────────── */
@@ -630,6 +630,18 @@ function Admin() {
 
   const headers = { 'X-Admin-Key': key };
 
+  const readResponse = async response => {
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      try { sessionStorage.removeItem('eb-admin-key'); } catch {}
+      setAuthed(false);
+      setKey('');
+      throw new Error('Your admin session expired. Please sign in again.');
+    }
+    if (!response.ok) throw new Error(data.message || 'The request could not be completed.');
+    return data;
+  };
+
   const login = async e => {
     e.preventDefault();
     setLoginError(''); setLoginLoading(true);
@@ -657,9 +669,9 @@ function Admin() {
   const loadProducts = useCallback(() => {
     setPLoading(true); setPError('');
     fetch(`${API}/admin/products`, { headers })
-      .then(r => r.json())
+      .then(readResponse)
       .then(d => { if (d.success) setProducts(d.products); else setPError(d.message || 'Failed to load'); })
-      .catch(() => setPError('Network error'))
+      .catch(error => setPError(error.message || 'Network error'))
       .finally(() => setPLoading(false));
   }, [key]);
 
@@ -667,9 +679,9 @@ function Admin() {
   const loadOrders = useCallback(() => {
     setOLoading(true); setOError('');
     fetch(`${API}/admin/orders`, { headers })
-      .then(r => r.json())
+      .then(readResponse)
       .then(d => { if (d.success) setOrders(d.orders); else setOError(d.message || 'Failed to load'); })
-      .catch(() => setOError('Network error'))
+      .catch(error => setOError(error.message || 'Network error'))
       .finally(() => setOLoading(false));
   }, [key]);
 
@@ -677,7 +689,7 @@ function Admin() {
     if (!authed && key) {
       /* Try auto-auth with stored key */
       fetch(`${API}/admin/products`, { headers })
-        .then(r => { if (r.ok) { setAuthed(true); } })
+        .then(r => { if (r.ok) setAuthed(true); else if (r.status === 401) { try { sessionStorage.removeItem('eb-admin-key'); } catch {} setKey(''); } })
         .catch(() => {});
     }
   }, []);
@@ -759,10 +771,13 @@ function Admin() {
 
   if (!authed) {
     return (
-      <main className="page-wrap empty-state" style={{ maxWidth: 400, margin: '4rem auto' }}>
+    <main className="admin-login-shell">
+      <section className="admin-login-card">
+        <p className="eyebrow">ETERNAL BEADS · PRIVATE</p>
         <h1>Admin</h1>
-        <form onSubmit={login} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1.5rem' }}>
-          {loginError && <p style={{ color: '#c0392b', margin: 0 }}>{loginError}</p>}
+        <p className="admin-login-subtitle">Sign in to manage your collection and orders.</p>
+        <form onSubmit={login} className="admin-login-form">
+          {loginError && <p className="admin-error" role="alert">{loginError}</p>}
           <label>Email address
             <input type="email" value={loginForm.email} onChange={e => setLoginForm(f => ({ ...f, email: e.target.value }))} placeholder="admin@example.com" required autoFocus />
           </label>
@@ -771,21 +786,22 @@ function Admin() {
           </label>
           <button className="button button-dark" type="submit" disabled={loginLoading}>{loginLoading ? 'Signing in…' : 'Sign in ↗'}</button>
         </form>
-      </main>
+      </section>
+    </main>
     );
   }
 
   return (
-    <main className="page-wrap" style={{ paddingTop: '2rem' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
-        <h1 style={{ margin: 0 }}>Admin</h1>
-        <button className="button" style={{ fontSize: '0.8rem' }} onClick={() => { try { sessionStorage.removeItem('eb-admin-key'); } catch {} setAuthed(false); setKey(''); setLoginForm({ email: '', password: '' }); setLoginError(''); }}>Sign out</button>
+    <main className="admin-shell">
+      <div className="admin-heading">
+        <div><p className="eyebrow">ETERNAL BEADS · MANAGEMENT</p><h1>Admin dashboard</h1><p>Manage your products and keep track of customer orders.</p></div>
+        <button className="admin-signout" onClick={() => { try { sessionStorage.removeItem('eb-admin-key'); } catch {} setAuthed(false); setKey(''); setLoginForm({ email: '', password: '' }); setLoginError(''); }}>Sign out</button>
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', borderBottom: '1px solid #e0e0e0' }}>
+      <div className="admin-tabs" role="tablist" aria-label="Admin sections">
         {['products', 'orders'].map(t => (
-          <button key={t} onClick={() => setTab(t)} style={{ background: 'none', border: 'none', borderBottom: tab === t ? '2px solid #1a1a1a' : '2px solid transparent', padding: '0.5rem 0.75rem', cursor: 'pointer', fontWeight: tab === t ? 700 : 400, textTransform: 'capitalize', fontSize: '0.95rem' }}>{t}</button>
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'admin-tab active' : 'admin-tab'} onClick={() => setTab(t)}>{t}</button>
         ))}
       </div>
 
@@ -793,11 +809,11 @@ function Admin() {
       {tab === 'products' && (
         <div>
           {/* Product form */}
-          <section style={{ background: '#fafafa', border: '1px solid #e8e8e8', borderRadius: 8, padding: '1.5rem', marginBottom: '2.5rem' }}>
+          <section className="admin-form-card">
             <h2 style={{ marginTop: 0 }}>{editId ? 'Edit product' : 'Add product'}</h2>
             {formError && <p style={{ color: '#c0392b', marginBottom: '1rem' }}>{formError}</p>}
             {formSuccess && <p style={{ color: '#27ae60', marginBottom: '1rem' }}>{formSuccess}</p>}
-            <form onSubmit={submitProduct} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <form onSubmit={submitProduct} className="admin-product-form">
               <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Name *
                 <input name="name" value={form.name} onChange={updateForm} required />
               </label>
@@ -841,8 +857,8 @@ function Admin() {
 
           {/* Products list */}
           {pLoading ? <p>Loading products…</p> : pError ? <p style={{ color: '#c0392b' }}>{pError}</p> : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
+            <div className="admin-table-wrap">
+              <table className="admin-table">
                 <thead>
                   <tr style={{ borderBottom: '2px solid #e0e0e0', textAlign: 'left' }}>
                     {['Image','Name','Category','Price','Stock','Featured','Tag','Actions'].map(h => (
@@ -885,8 +901,8 @@ function Admin() {
             <button className="button" onClick={loadOrders}>Refresh</button>
           </div>
           {oLoading ? <p>Loading orders…</p> : oError ? <p style={{ color: '#c0392b' }}>{oError}</p> : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
+            <div className="admin-table-wrap">
+              <table className="admin-table">
                 <thead>
                   <tr style={{ borderBottom: '2px solid #e0e0e0', textAlign: 'left' }}>
                     {['ID','Customer','Email','Amount','Status','Method','Date'].map(h => (
@@ -923,6 +939,8 @@ function Admin() {
 
 /* ─── App Root ──────────────────────────────────────────── */
 export default function App() {
+  const location = useLocation();
+  const isAdmin = location.pathname.startsWith('/admin');
   const [cart, setCart] = useState([]);
   const [currency, setCurrencyState] = useState(() => {
     try { return localStorage.getItem('eternal-beads-currency') || 'NGN'; } catch { return 'NGN'; }
@@ -954,7 +972,7 @@ export default function App() {
   const count = cart.reduce((s, i) => s + i.qty, 0);
 
   return <>
-    <Header count={count} currency={currency} setCurrency={setCurrency} />
+    {!isAdmin && <Header count={count} currency={currency} setCurrency={setCurrency} />}
     <Routes>
       <Route path="/" element={<Home onAdd={onAdd} currency={currency} rates={rates} />} />
       <Route path="/shop" element={<Shop onAdd={onAdd} currency={currency} rates={rates} />} />
@@ -967,6 +985,6 @@ export default function App() {
       <Route path="/admin" element={<Admin />} />
       <Route path="*" element={<main className="empty-state page-wrap"><h1>Page not found</h1><Link className="button button-dark" to="/">Back home</Link></main>} />
     </Routes>
-    <Footer />
+    {!isAdmin && <Footer />}
   </>;
 }

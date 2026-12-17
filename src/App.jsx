@@ -21,6 +21,7 @@ const formatMoney = (amount, currency, rates) => {
 
 /* ─── API helper ────────────────────────────────────────── */
 const API = import.meta.env.VITE_API_URL || '/api';
+const isProductInStock = product => (product.in_stock ?? product.inStock) !== false;
 
 async function optimizeProductImage(file) {
   if (!file || file.size < 700 * 1024 || !file.type.startsWith('image/')) return file;
@@ -131,7 +132,7 @@ function ProductCard({ product, onAdd, currency, rates }) {
       <Link to={`/product/${id}`} className="product-image">
         <img src={product.image} alt={product.name} loading="lazy" />
         {product.tag && <span className="product-tag">{product.tag}</span>}
-        {!product.inStock && <span className="product-tag out-of-stock">Out of Stock</span>}
+        {!isProductInStock(product) && <span className="product-tag out-of-stock">Out of Stock</span>}
       </Link>
       <div className="product-info">
         <div>
@@ -142,7 +143,7 @@ function ProductCard({ product, onAdd, currency, rates }) {
         <button
           className="quick-add"
           onClick={() => onAdd(product)}
-          disabled={!product.inStock}
+          disabled={!isProductInStock(product)}
           aria-label={`Add ${product.name} to bag`}
         >+</button>
       </div>
@@ -326,7 +327,7 @@ function ProductPage({ onAdd, currency, rates }) {
           <p className="eyebrow">{product.category.toUpperCase()}</p>
           <h1>{product.name}</h1>
           <p className="detail-price">{formatMoney(product.price, currency, rates)}</p>
-          {!product.inStock && <p style={{ color: '#c0392b', fontWeight: 600 }}>Currently out of stock</p>}
+          {!isProductInStock(product) && <p style={{ color: '#c0392b', fontWeight: 600 }}>Currently out of stock</p>}
           <div className="thin-rule" />
           <p>{product.note} Designed to bring a thoughtful finishing touch to your everyday style, or make a lovely gift for someone special.</p>
           <div className="quantity-row">
@@ -339,10 +340,10 @@ function ProductPage({ onAdd, currency, rates }) {
           </div>
           <button
             className="button button-dark add-wide"
-            disabled={!product.inStock}
+            disabled={!isProductInStock(product)}
             onClick={() => { for (let i = 0; i < qty; i++) onAdd(product); navigate('/bag'); }}
           >
-            {product.inStock ? `Add to bag — ${formatMoney(product.price * qty, currency, rates)}` : 'Out of stock'}
+            {isProductInStock(product) ? `Add to bag — ${formatMoney(product.price * qty, currency, rates)}` : 'Out of stock'}
           </button>
           <p className="detail-small">Need a different colour or a custom order? <Link to="/contact">Talk to us.</Link></p>
           <div className="detail-promise">

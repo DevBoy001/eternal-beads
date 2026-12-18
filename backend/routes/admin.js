@@ -24,6 +24,9 @@ const { cloudinary, upload } = require('../config/cloudinary');
 /* ─── LOGIN (no auth required) ─────────────────────────── */
 router.post('/login', (req, res) => {
   const { email, password } = req.body || {};
+  if (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD || !process.env.ADMIN_SECRET_KEY) {
+    return res.status(503).json({ success: false, message: 'Admin login is not configured on the server.' });
+  }
   if (
     !email || !password ||
     email !== process.env.ADMIN_EMAIL ||

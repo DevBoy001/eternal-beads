@@ -643,7 +643,7 @@ function Contact() {
 }
 
 /* ─── Admin ─────────────────────────────────────────────── */
-function Admin() {
+function Admin({ usdRate }) {
   const [key, setKey] = useState(() => { try { return sessionStorage.getItem('eb-admin-key') || ''; } catch { return ''; } });
   const [authed, setAuthed] = useState(false);
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
@@ -695,16 +695,22 @@ function Admin() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: loginForm.email, password: loginForm.password }),
       });
-      const data = await res.json();
+      const responseText = await res.text();
+      let data;
+      try { data = JSON.parse(responseText); }
+      catch { throw new Error(`Login service returned an unexpected response (HTTP ${res.status}). Check the API deployment.`); }
       if (data.success && data.key) {
         try { sessionStorage.setItem('eb-admin-key', data.key); } catch {}
         setKey(data.key);
         setAuthed(true);
       } else {
-        setLoginError(data.message || 'Invalid email or password');
+        setLoginError(data.message || `Sign in failed (HTTP ${res.status}).`);
       }
-    } catch {
-      setLoginError('Network error. Please try again.');
+    } catch (error) {
+      const isCorsOrNetwork = error instanceof TypeError;
+      setLoginError(isCorsOrNetwork
+        ? 'Could not reach the admin API. Check the backend is online and allows this website in its CORS settings.'
+        : (error.message || 'Could not complete sign in. Please try again.'));
     }
     setLoginLoading(false);
   };
@@ -746,7 +752,7 @@ function Admin() {
   const startEdit = p => {
     setEditId(p.id || p._id);
     setForm({
-      name: p.name, category: p.category, price: String(p.price),
+      name: p.name, category: p.category, price: String((Number(p.price) * usdRate).toFixed(2)),
       note: p.note || '', tag: p.tag || '',
       inStock: p.in_stock ? 'true' : 'false',
       featured: p.featured ? 'true' : 'false',
@@ -767,7 +773,7 @@ function Admin() {
         res = await fetch(`${API}/admin/products/${editId}`, {
           method: 'PUT',
           headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...form, inStock: form.inStock === 'true', featured: form.featured === 'true' }),
+          body: JSON.stringify({ ...form, price: String(Number(form.price) / usdRate), inStock: form.inStock === 'true', featured: form.featured === 'true' }),
         });
         data = await res.json();
         if (!data.success) { setFormError(data.message || 'Update failed'); setSaving(false); return; }
@@ -874,8 +880,8 @@ function Admin() {
                   {['Bracelets','Necklaces','Accessories'].map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
               </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Price (NGN) *
-                <input name="price" type="number" min="0" step="1" value={form.price} onChange={updateForm} required />
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Price (USD) *
+                <input name="price" type="number" min="0" step="0.01" value={form.price} onChange={updateForm} required />
               </label>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Tag
                 <input name="tag" value={form.tag} onChange={updateForm} placeholder="e.g. New, Bestseller" />
@@ -924,7 +930,7 @@ function Admin() {
                       <td style={{ padding: '0.5rem 0.75rem' }}><img src={p.image} alt={p.name} style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 4 }} /></td>
                       <td style={{ padding: '0.5rem 0.75rem', fontWeight: 600 }}>{p.name}</td>
                       <td style={{ padding: '0.5rem 0.75rem' }}>{p.category}</td>
-                      <td style={{ padding: '0.5rem 0.75rem' }}>₦{Number(p.price).toLocaleString()}</td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>{formatMoney(Number(p.price), 'USD', { USD: usdRate })}</td>
                       <td style={{ padding: '0.5rem 0.75rem' }}>
                         <button onClick={() => toggleStock(p.id || p._id, p.in_stock)} style={{ background: p.in_stock ? '#e8f5e9' : '#fce4e4', border: 'none', borderRadius: 4, padding: '0.2rem 0.6rem', cursor: 'pointer', fontWeight: 600, color: p.in_stock ? '#2e7d32' : '#c0392b' }}>
                           {p.in_stock ? 'In stock' : 'Out'}
@@ -968,7 +974,7 @@ function Admin() {
                       <td style={{ padding: '0.5rem 0.75rem', fontFamily: 'monospace', fontSize: '0.8rem' }}>{String(o.id).slice(0, 8)}</td>
                       <td style={{ padding: '0.5rem 0.75rem' }}>{o.customer_name || '—'}</td>
                       <td style={{ padding: '0.5rem 0.75rem' }}>{o.customer_email || '—'}</td>
-                      <td style={{ padding: '0.5rem 0.75rem' }}>₦{Number(o.amount || o.total_amount || 0).toLocaleString()}</td>
+                      <td style={{ padding: '0.5rem 0.75rem' }}>{formatMoney(Number(o.amount ?? o.total_amount ?? 0), 'USD', { USD: usdRate })}</td>
                       <td style={{ padding: '0.5rem 0.75rem' }}>
                         <span style={{ background: o.payment_status === 'paid' ? '#e8f5e9' : '#fff8e1', borderRadius: 4, padding: '0.2rem 0.6rem', fontWeight: 600, color: o.payment_status === 'paid' ? '#2e7d32' : '#f39c12' }}>
                           {o.payment_status || 'pending'}
@@ -1034,7 +1040,7 @@ export default function App() {
       <Route path="/payment/failed" element={<PaymentFailed />} />
       <Route path="/story" element={<Story />} />
       <Route path="/contact" element={<Contact />} />
-      <Route path="/admin" element={<Admin />} />
+      <Route path="/admin" element={<Admin usdRate={rates.USD || 0.00065} />} />
       <Route path="*" element={<main className="empty-state page-wrap"><h1>Page not found</h1><Link className="button button-dark" to="/">Back home</Link></main>} />
     </Routes>
     {!isAdmin && <Footer />}
